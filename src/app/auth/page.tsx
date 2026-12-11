@@ -1,0 +1,7 @@
+import Link from "next/link";
+import { signIn, signUp } from "./actions";
+export default async function Auth({ searchParams }: { searchParams: Promise<{ message?: string }> }) {
+  const { message } = await searchParams;
+  const configured = !!(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+  return <main className="account-page"><Link className="account-brand" href="/">← UniTrack</Link><div className="form-card"><p className="eyebrow">YOUR ACADEMIC COMPANION</p><h1>Welcome to UniTrack.</h1><p>Sign in or create an account to save your academic profile.</p>{!configured && <p className="notice" role="status">Account services are not configured yet. See the setup instructions in the project README.</p>}{message && <p className="notice" role="status">{message}</p>}<form><label>Email<input name="email" type="email" autoComplete="email" required /></label><label>Password<input name="password" type="password" autoComplete="current-password" minLength={8} required /></label><div className="form-buttons"><button className="primary" formAction={signIn} disabled={!configured}>Sign in</button><button className="secondary" formAction={signUp} disabled={!configured}>Create account</button></div></form><p><Link href="/auth/forgot">Forgot your password?</Link></p><p className="form-hint">New accounts require email verification. Passwords must be at least 8 characters.</p></div></main>;
+}

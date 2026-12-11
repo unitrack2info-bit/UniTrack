@@ -1,0 +1,20 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import { allRows } from "@/lib/supabase/records";
+import { type CourseRecord } from "@/lib/records";
+import { addEvent, changeEvent } from "./actions";
+import { Proposal } from "./proposal";
+type Event = { id: string; title: string; kind: string; starts_at: string; ends_at: string; status: string };
+const display = (value: string) => new Date(value).toISOString().slice(0, 16).replace("T", " ");
+export default async function Planner({ searchParams }: { searchParams: Promise<{ message?: string }> }) {
+  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) redirect("/auth");
+  const db = await createClient(); const { data: { user } } = await db.auth.getUser(); if (!user || !user.email_confirmed_at) redirect("/auth");
+  let events: Event[], courses: CourseRecord[]; const { message } = await searchParams;
+  try { [events, courses] = await Promise.all([allRows<Event>(db, "calendar_events", user.id), allRows<CourseRecord>(db, "course_attempts", user.id)]); } catch { return <main className="account-page"><Link href="/account">← Account</Link><div className="form-card"><h1>Planner unavailable</h1><p>Check that the calendar migration has been applied, then try again.</p></div></main>; }
+  events.sort((a,b) => a.starts_at.localeCompare(b.starts_at));
+  const unique = new Map<string, number>();
+  for (const c of courses) if ((c.status === "planned" || c.status === "pending") && c.credits !== null) unique.set(c.course_code, c.credits);
+  const planned = Array.from(unique, ([code, credits]) => ({ code, credits })).slice(0, 50);
+  return <main className="account-page"><div className="account-nav"><Link className="account-brand" href="/account">← Account</Link><Link href="/academics">Academic records</Link></div><div className="account-header"><p className="eyebrow">PLANNER &amp; CALENDAR</p><h1>Make time for progress.</h1><p>Add your commitments and plan study sessions around them.</p></div>{message && <p className="notice" role="status">{message}</p>}<p className="notice">All times on this page are UTC. Automatic reminders, recurring events and time-zone preferences are not available yet.</p><div className="account-grid"><section className="form-card"><p className="eyebrow">CALENDAR</p><h2>Add an event</h2><p>Times must not overlap another scheduled or completed event.</p><form action={addEvent}><label>Title<input name="title" maxLength={160} required/></label><label>Event type<select name="kind"><option value="study">Study</option><option value="exam">Exam</option><option value="assignment">Assignment</option><option value="commitment">Commitment</option></select></label><label>Start (UTC)<input name="start" type="datetime-local" required/></label><label>End (UTC)<input name="end" type="datetime-local" required/></label><button className="primary">Add event</button></form></section><Proposal courses={planned} events={events}/></div><section className="form-card calendar-list"><h2>Your calendar</h2>{events.length === 0 ? <p>No events yet.</p> : events.map(event => <article className="calendar-event" key={event.id}><div><strong>{event.title}</strong><p>{event.kind} · {display(event.starts_at)}–{display(event.ends_at)} UTC · {event.status}</p></div><div className="calendar-actions">{event.status === "scheduled" && <form action={changeEvent}><input type="hidden" name="id" value={event.id}/><input type="hidden" name="status" value="completed"/><button className="secondary">Mark complete</button></form>}{event.status !== "cancelled" && <form action={changeEvent}><input type="hidden" name="id" value={event.id}/><input type="hidden" name="status" value="cancelled"/><button className="danger">Cancel</button></form>}{event.status === "cancelled" && <form action={changeEvent}><input type="hidden" name="id" value={event.id}/><input type="hidden" name="status" value="scheduled"/><button className="secondary">Restore</button></form>}</div></article>)}</section></main>;
+}
