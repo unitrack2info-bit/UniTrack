@@ -1,6 +1,7 @@
 "use server";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { signupErrorDiagnostic, signupErrorMessage } from "@/lib/auth-errors";
 
 const loginError = "/auth?message=Unable%20to%20sign%20in.%20Check%20your%20details%20and%20email%20verification.";
 export async function signIn(form: FormData) {
@@ -18,7 +19,10 @@ export async function signUp(form: FormData) {
   if (!email || password.length < 8) redirect("/auth?message=Enter%20an%20email%20and%20a%20password%20of%20at%20least%208%20characters.");
   const supabase = await createClient();
   const { error } = await supabase.auth.signUp({ email, password });
-  if (error) redirect("/auth?message=Unable%20to%20register.%20Please%20check%20your%20details%20and%20try%20again.");
+  if (error) {
+    console.error("signup_failed", signupErrorDiagnostic(error));
+    redirect(`/auth?message=${encodeURIComponent(signupErrorMessage(error))}`);
+  }
   redirect("/auth?message=If%20registration%20is%20available%2C%20check%20your%20email%20for%20a%20confirmation%20link.");
 }
 export async function signOut() { const supabase = await createClient(); await supabase.auth.signOut(); redirect("/"); }
